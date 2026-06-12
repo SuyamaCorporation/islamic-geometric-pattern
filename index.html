@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>幾何模様 SVG ジェネレータ</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  svg { display: block; border-radius: 12px; max-width: 100%; height: auto; background: #0f172a; }
+  .slider { width: 100%; }
+</style>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen">
+<div class="max-w-6xl mx-auto p-4">
+  <header class="mb-4">
+    <h1 class="text-2xl md:text-3xl font-bold">幾何模様 SVG ジェネレータ</h1>
+    <p class="text-slate-400 text-sm">6/8/12 角星パターンを反復タイル化して幾何学的な模様を生成。</p>
+  </header>
+
+  <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+    <div class="lg:col-span-2 bg-slate-800 rounded-lg p-3">
+      <div id="svgWrap"></div>
+    </div>
+
+    <div class="bg-slate-800 rounded-lg p-4 space-y-4">
+      <div>
+        <label class="block text-sm font-semibold mb-1">星の角数</label>
+        <div class="grid grid-cols-3 gap-1">
+          <button data-n="6" class="nBtn bg-slate-700 hover:bg-indigo-600 rounded px-2 py-1 text-sm">6 角</button>
+          <button data-n="8" class="nBtn bg-indigo-600 rounded px-2 py-1 text-sm">8 角</button>
+          <button data-n="12" class="nBtn bg-slate-700 hover:bg-indigo-600 rounded px-2 py-1 text-sm">12 角</button>
+        </div>
+      </div>
+
+      <div>
+        <label class="block text-sm font-semibold mb-1">反復タイル数 <span id="tilesVal">6</span></label>
+        <input type="range" id="tiles" class="slider" min="4" max="12" value="6">
+      </div>
+
+      <div>
+        <label class="block text-sm font-semibold mb-1">背景色相 <span id="bgHueVal">220</span></label>
+        <input type="range" id="bgHue" class="slider" min="0" max="360" value="220">
+      </div>
+      <div>
+        <label class="block text-sm font-semibold mb-1">星色相 <span id="starHueVal">45</span></label>
+        <input type="range" id="starHue" class="slider" min="0" max="360" value="45">
+      </div>
+      <div>
+        <label class="block text-sm font-semibold mb-1">補助色相 <span id="accHueVal">170</span></label>
+        <input type="range" id="accHue" class="slider" min="0" max="360" value="170">
+      </div>
+      <div>
+        <label class="block text-sm font-semibold mb-1">線太さ <span id="strokeVal">1.5</span>px</label>
+        <input type="range" id="stroke" class="slider" min="0.5" max="6" step="0.5" value="1.5">
+      </div>
+      <div>
+        <label class="block text-sm font-semibold mb-1">内側比率 <span id="ratioVal">0.55</span></label>
+        <input type="range" id="ratio" class="slider" min="0.3" max="0.9" step="0.05" value="0.55">
+      </div>
+      <div>
+        <label class="block text-sm font-semibold mb-1">回転角 <span id="rotVal">0</span>°</label>
+        <input type="range" id="rot" class="slider" min="0" max="90" value="0">
+      </div>
+
+      <div class="grid grid-cols-2 gap-2">
+        <button id="exportSvg" class="bg-fuchsia-600 hover:bg-fuchsia-500 rounded px-2 py-2 text-sm font-semibold">SVG 書出</button>
+        <button id="exportPng" class="bg-emerald-600 hover:bg-emerald-500 rounded px-2 py-2 text-sm font-semibold">PNG 書出</button>
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <button id="saveFav" class="bg-slate-700 hover:bg-slate-600 rounded px-2 py-2 text-sm">お気に入り保存</button>
+        <button id="clearFav" class="bg-slate-700 hover:bg-slate-600 rounded px-2 py-2 text-sm">全削除</button>
+      </div>
+    </div>
+  </div>
+
+  <section class="mt-6 bg-slate-800 rounded-lg p-4">
+    <h2 class="font-semibold mb-2">プリセット（12 種）</h2>
+    <div id="presetList" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2"></div>
+  </section>
+
+  <section class="mt-6 bg-slate-800 rounded-lg p-4">
+    <h2 class="font-semibold mb-2">お気に入り <span id="favCount" class="text-slate-400 text-sm"></span></h2>
+    <div id="favList" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2"></div>
+  </section>
+
+  <section class="mt-6 bg-slate-800 rounded-lg p-4 text-slate-300 text-sm space-y-2">
+    <h2 class="font-semibold text-base">数学メモ</h2>
+    <p>n 角星は内側半径 r1 = R × ratio と外側 R を交互結ぶ 2n 頂点ポリラインで描画。隣接タイルは n の対称性に合わせて翻訳タイル化（4-12 周）。</p>
+    <p>6 角: hex 格子配置。8 角: 矩形格子で 45° オフセット。12 角: 矩形格子で 30° 配置。</p>
+  </section>
+
+  <footer class="mt-6 text-center text-slate-500 text-xs">App Factory 556 / 2026-06-13</footer>
+</div>
+
+<script>
+(function(){
+  const SLUG = "556-islamic-geometric-pattern";
+  const KEY = SLUG + ":favs";
+  const SIZE = 800;
+  const wrap = document.getElementById("svgWrap");
+
+  const state = {
+    n: 8, tiles: 6, bgHue: 220, starHue: 45, accHue: 170,
+    stroke: 1.5, ratio: 0.55, rot: 0
+  };
+
+  const PRESETS = [
+    { name: "伝統 蒼金 8角", n:8, tiles:6, bgHue:220, starHue:45, accHue:170, stroke:1.5, ratio:0.55, rot:0 },
+    { name: "伝統 緑金 12角", n:12, tiles:6, bgHue:160, starHue:50, accHue:140, stroke:1.5, ratio:0.5, rot:0 },
+    { name: "伝統 紺青 6角", n:6, tiles:8, bgHue:240, starHue:30, accHue:200, stroke:1.2, ratio:0.6, rot:0 },
+    { name: "伝統 朱赤 8角", n:8, tiles:6, bgHue:10, starHue:40, accHue:0, stroke:2, ratio:0.55, rot:0 },
+    { name: "伝統 翡翠 12角", n:12, tiles:5, bgHue:170, starHue:50, accHue:160, stroke:1.5, ratio:0.6, rot:15 },
+    { name: "伝統 砂金 6角", n:6, tiles:7, bgHue:35, starHue:50, accHue:30, stroke:1.2, ratio:0.55, rot:0 },
+    { name: "伝統 群青 8角", n:8, tiles:7, bgHue:230, starHue:200, accHue:45, stroke:1.5, ratio:0.5, rot:22 },
+    { name: "伝統 漆黒 12角", n:12, tiles:6, bgHue:0, starHue:45, accHue:30, stroke:1.5, ratio:0.55, rot:0 },
+    { name: "モダン 桜 6角", n:6, tiles:8, bgHue:340, starHue:320, accHue:300, stroke:1, ratio:0.7, rot:0 },
+    { name: "モダン 蛍光 8角", n:8, tiles:6, bgHue:280, starHue:120, accHue:200, stroke:2, ratio:0.4, rot:30 },
+    { name: "モダン 霧 12角", n:12, tiles:4, bgHue:200, starHue:220, accHue:180, stroke:3, ratio:0.7, rot:0 },
+    { name: "モダン 銀河 8角", n:8, tiles:8, bgHue:260, starHue:280, accHue:240, stroke:1, ratio:0.45, rot:11 }
+  ];
+
+  function starPoints(cx, cy, n, R, ratio, rotDeg){
+    const r1 = R * ratio;
+    const rotRad = rotDeg * Math.PI / 180;
+    const pts = [];
+    const step = Math.PI / n;
+    for (let i = 0; i < 2 * n; i++){
+      const a = rotRad + i * step - Math.PI / 2;
+      const r = (i % 2 === 0) ? R : r1;
+      pts.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]);
+    }
+    return pts;
+  }
+
+  function polyAttr(pts){ return pts.map(p => p[0].toFixed(2) + "," + p[1].toFixed(2)).join(" "); }
+
+  function buildSVG(){
+    const bg = `hsl(${state.bgHue} 50% 12%)`;
+    const star = `hsl(${state.starHue} 75% 60%)`;
+    const acc = `hsl(${state.accHue} 60% 50%)`;
+    const tiles = state.tiles;
+    const cell = SIZE / tiles;
+    const R = cell * 0.45;
+
+    let svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${SIZE} ${SIZE}" width="${SIZE}" height="${SIZE}">`;
+    svg += `<rect width="100%" height="100%" fill="${bg}"/>`;
+
+    const sw = state.stroke;
+    // Primary lattice
+    for (let iy = 0; iy <= tiles; iy++){
+      for (let ix = 0; ix <= tiles; ix++){
+        let cx = ix * cell;
+        let cy = iy * cell;
+        if (state.n === 6 && iy % 2 === 1) cx += cell / 2;
+        const pts = starPoints(cx, cy, state.n, R, state.ratio, state.rot);
+        svg += `<polygon points="${polyAttr(pts)}" fill="${star}" fill-opacity="0.55" stroke="${star}" stroke-width="${sw}" stroke-linejoin="round"/>`;
+      }
+    }
+    // Accent: smaller star offset by half cell
+    const Ra = R * 0.6;
+    for (let iy = 0; iy < tiles; iy++){
+      for (let ix = 0; ix < tiles; ix++){
+        let cx = ix * cell + cell / 2;
+        let cy = iy * cell + cell / 2;
+        if (state.n === 6 && iy % 2 === 1) cx += cell / 2;
+        const pts = starPoints(cx, cy, state.n, Ra, state.ratio * 0.9, state.rot + 30);
+        svg += `<polygon points="${polyAttr(pts)}" fill="none" stroke="${acc}" stroke-width="${sw}" stroke-linejoin="round"/>`;
+      }
+    }
+    svg += `</svg>`;
+    return svg;
+  }
+
+  function render(){
+    wrap.innerHTML = buildSVG();
+  }
+
+  function syncLabels(){
+    document.getElementById("tilesVal").textContent = state.tiles;
+    document.getElementById("bgHueVal").textContent = state.bgHue;
+    document.getElementById("starHueVal").textContent = state.starHue;
+    document.getElementById("accHueVal").textContent = state.accHue;
+    document.getElementById("strokeVal").textContent = state.stroke;
+    document.getElementById("ratioVal").textContent = state.ratio;
+    document.getElementById("rotVal").textContent = state.rot;
+  }
+
+  function setActive(group, attr, val){
+    document.querySelectorAll(group).forEach(b => {
+      if (b.dataset[attr] === String(val)){
+        b.classList.add("bg-indigo-600"); b.classList.remove("bg-slate-700");
+      } else {
+        b.classList.add("bg-slate-700"); b.classList.remove("bg-indigo-600");
+      }
+    });
+  }
+
+  document.querySelectorAll(".nBtn").forEach(b => b.addEventListener("click", () => {
+    state.n = Number(b.dataset.n); setActive(".nBtn","n",state.n); render();
+  }));
+  ["tiles","bgHue","starHue","accHue","stroke","ratio","rot"].forEach(id => {
+    document.getElementById(id).addEventListener("input", e => {
+      state[id] = Number(e.target.value); syncLabels(); render();
+    });
+  });
+
+  document.getElementById("exportSvg").addEventListener("click", () => {
+    const blob = new Blob([buildSVG()], { type: "image/svg+xml" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = SLUG + "-" + Date.now() + ".svg"; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
+
+  document.getElementById("exportPng").addEventListener("click", () => {
+    const svgStr = buildSVG();
+    const img = new Image();
+    const blob = new Blob([svgStr], { type: "image/svg+xml;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    img.onload = () => {
+      const cv = document.createElement("canvas");
+      cv.width = SIZE; cv.height = SIZE;
+      cv.getContext("2d").drawImage(img, 0, 0, SIZE, SIZE);
+      const dataUrl = cv.toDataURL("image/png");
+      const a = document.createElement("a");
+      a.href = dataUrl; a.download = SLUG + "-" + Date.now() + ".png"; a.click();
+      URL.revokeObjectURL(url);
+    };
+    img.src = url;
+  });
+
+  function loadFavs(){ try { return JSON.parse(localStorage.getItem(KEY) || "[]"); } catch(_){ return []; } }
+  function saveFavs(list){ localStorage.setItem(KEY, JSON.stringify(list.slice(0,20))); }
+
+  function applyPreset(p){
+    Object.assign(state, p);
+    document.getElementById("tiles").value = state.tiles;
+    document.getElementById("bgHue").value = state.bgHue;
+    document.getElementById("starHue").value = state.starHue;
+    document.getElementById("accHue").value = state.accHue;
+    document.getElementById("stroke").value = state.stroke;
+    document.getElementById("ratio").value = state.ratio;
+    document.getElementById("rot").value = state.rot;
+    setActive(".nBtn","n",state.n);
+    syncLabels(); render();
+  }
+
+  function renderPresets(){
+    const root = document.getElementById("presetList");
+    root.innerHTML = "";
+    PRESETS.forEach((p, i) => {
+      const btn = document.createElement("button");
+      btn.className = "bg-slate-700 hover:bg-indigo-600 rounded px-2 py-2 text-xs";
+      btn.textContent = (i+1) + ". " + p.name;
+      btn.addEventListener("click", () => applyPreset(p));
+      root.appendChild(btn);
+    });
+  }
+
+  function renderFavs(){
+    const list = loadFavs();
+    document.getElementById("favCount").textContent = "(" + list.length + "/20)";
+    const root = document.getElementById("favList");
+    root.innerHTML = "";
+    list.forEach((f, i) => {
+      const btn = document.createElement("button");
+      btn.className = "bg-slate-700 hover:bg-indigo-600 rounded px-2 py-2 text-xs";
+      btn.textContent = "F" + (i+1);
+      btn.title = JSON.stringify(f);
+      btn.addEventListener("click", () => applyPreset(f));
+      root.appendChild(btn);
+    });
+  }
+
+  document.getElementById("saveFav").addEventListener("click", () => {
+    const list = loadFavs(); list.unshift({ ...state }); saveFavs(list); renderFavs();
+  });
+  document.getElementById("clearFav").addEventListener("click", () => {
+    if (confirm("お気に入りを全削除しますか？")){ localStorage.removeItem(KEY); renderFavs(); }
+  });
+
+  syncLabels(); renderPresets(); renderFavs(); render();
+})();
+</script>
+</body>
+</html>
